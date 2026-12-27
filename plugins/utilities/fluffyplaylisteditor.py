@@ -1,32 +1,32 @@
 # ba_meta require api 9
 
-# Started: 12 Mar 2026 at night from scratch
-# v1.0.0
+### Started: 12 Mar 2026 at night from scratch
+## v1.0.0
 # - Learning workflow
-# - configuring packages
+# - Configuring packages
 # - PlaylistEditWindow UI Polishing (I HATE UI POLISHING)
 
-# Continued: 13 Mar 2026
+### Continued: 13 Mar 2026
 # - PlaylistEditGameWindow UI Polishing (AAAA.. oh, found a bug)
 # - Implemented GameEdit configs reset and restore
 # - Implemented GameEdit map quick navigation buttons
 # - Lazy TypedDict PlaylistType
 
-# Continued: 17 Mar 2026
+### Continued: 17 Mar 2026
 # - PlaylistEditController logics overwrite
 # - Implemented PlaylistEdit duplicate game
 # - Refactor filter_playlist
 # - Implemented logics to show invalid games/maps in PlaylistEdit
 # - Refine GameEdit reset and restore
 
-# Continued: 7 June 2026
-# v1.1.0
+### Continued: 7 June 2026
+## v1.1.0
 # - Fixed map select not recorded on MapSelect
 # - Added batch game adding within supported maps
 
-# Continued: 24 Dec 2026, Cursor Agent AI Assisted
-# v2.0.0
-# - Migrated to BombSquad 1.8.11 (tested on) / api 9 UI APIs
+### Continued: 24 Dec 2026, Cursor Agent AI Assisted and Manual Tweaking
+## v2.0.0
+# - Migrated to BombSquad 1.8.11 build 23106 (tested on) / api 9 UI APIs
 #   (SpecialChar.value, on_submit_call, map get_preview_texture)
 # - Added Edit Raw Settings button under Toggle Solo Mode
 # - Added FluffyPlaylistRawEditWindow (form + JSON) for raw entry type/settings
@@ -36,15 +36,104 @@
 # - Paste blind-fallback per ImportError / AttributeError / TypeError
 #   (yellow warning + direct user to Edit Raw / install mod)
 
-from bascenev1._playlist import filter_playlist  # , PlaylistType
-from random import choice  # , randint, randrange
-from bascenev1 import (
-    get_filtered_map_name,
-    get_map_class,
-    get_map_display_string,
+### Continued: 27 Dec 2026, Cursor Agent AI Assisted and Manual Tweaking
+## v2.1.0
+# - File clipboard via GameCopyDataHandler (game.json / playlist.json)
+# - Dedicated WatchedFileHandler logger under FluffyPlaylistEditor/
+# - Copy/Paste Playlist (overwrite file / extend editor; per-entry adapt logged)
+# - Let the default map in config as is if the map cannot be filtered
+#   (like the map is not owned by the player, or the map is invalid)
+
+plugman = dict(
+    plugin_name="fluffyplaylisteditor",
+    description="An advanced Playlist Editor",
+    external_url="https://discord.com/channels/1001896771347304639/1483463979450896445",
+    authors=[
+        {"name": "FluffyPal", "email": "", "discord": "fluffypal", "github": "FluffyPal0"}
+    ],
+    version="2.1.0",
 )
-from typing import Callable, Sequence, Literal, TypedDict, Any, cast
-from bauiv1lib.confirm import ConfirmWindow
+
+import logging
+from logging.handlers import WatchedFileHandler
+from json import (
+    load as json_load,
+    loads as json_loads,
+    dump as json_dump,
+    dumps as json_dumps,
+    JSONDecodeError
+)
+from os import makedirs
+from os.path import (
+    exists as path_exists,
+    join as path_join,
+    basename as path_basename,
+)
+
+from copy import deepcopy
+from random import choice #, randint, randrange
+
+
+import bauiv1 as bui
+import bascenev1 as bs
+
+import babase
+from babase import app, Plugin
+
+
+#======= PLAYLIST PARENT =======#
+from bascenev1._playlist import filter_playlist #, PlaylistType
+from bauiv1lib.playlist import PlaylistTypeVars
+
+#======= PLAYLIST BORWSER =======#
+# Main Playlist Browser Window For Starting The Playlist
+# Then goes to PlaylistCustomizeBrowserWindow if pressing "customize..."
+#from bauiv1lib.playlist.browser import PlaylistBrowserWindow
+
+#import bauiv1lib.playlist.customizebrowser
+#from bauiv1lib.playlist.customizebrowser import PlaylistCustomizeBrowserWindow
+
+#======= PLAYLIST ADDING/EDITING =======#
+## Main packages to modify
+#- Game edit window
+import bauiv1lib.playlist.edit
+from bauiv1lib.playlist.edit import PlaylistEditWindow
+
+#from bauiv1lib.playlist.addgame import PlaylistAddGameWindow
+
+#- Playlist games edit window
+import bauiv1lib.playlist.editgame
+from bauiv1lib.playlist.editgame import PlaylistEditGameWindow
+
+if app.env.engine_build_number >= 23106:
+    from bauiv1lib import _classiccatalogassets
+else:
+    from bauiv1 import _classiccatalogassets
+
+# Window for adding registered games to the playlist and then goes to PlaylistEditController for editing
+# The UI that shows games GameActivities names on the left and desc on the right
+# And "Get More Games..." on the bottom
+# After selecting the game, we goes to PlaylistEditGameWindow for configuring the game Settings and Map
+import bauiv1lib.playlist.editcontroller
+from bauiv1lib.playlist.editcontroller import PlaylistEditController
+
+#- Game map select window
+#import bauiv1lib.playlist.mapselect
+#from bauiv1lib.playlist.mapselect import PlaylistMapSelectWindow
+
+
+#======= PLAYLIST PLAYING =======#
+# This is used when we wanna "play" the playlist
+#from bauiv1lib.play import PlayWindow, PlaylistSelectContext
+
+#from bauiv1lib.playoptions import PlayOptionsWindow
+
+
+
+#======= UI Packages =======#
+from babase import (
+    get_virtual_screen_size
+)
 from bauiv1 import (
     # Window utils
     Window, MainWindowState, BasicMainWindowState,
@@ -65,80 +154,11 @@ from bauiv1 import (
     gettexture,
     Mesh, Texture, Lstr,
 )
-from babase import (
-    get_virtual_screen_size
-)
-from bauiv1lib.playlist.editcontroller import PlaylistEditController
-import bauiv1lib.playlist.editcontroller
-from bauiv1lib.playlist.editgame import PlaylistEditGameWindow
-import bauiv1lib.playlist.editgame
-from bauiv1lib.playlist.edit import PlaylistEditWindow
-import bauiv1lib.playlist.edit
-from bauiv1lib.playlist import PlaylistTypeVars
-from babase import app, Plugin
-import babase
-import bascenev1 as bs
-import bauiv1 as bui
+from bauiv1lib.confirm import ConfirmWindow
 
-# Backward support between current latest release
-if app.env.engine_build_number >= 23106:  # V1.8.11
-    from bauiv1lib import _classiccatalogassets
-else:  # v1.8.10-
-    from bauiv1 import _classiccatalogassets
-
-from copy import deepcopy
-import logging
-import json
-plugman = dict(
-    plugin_name="fluffyplaylisteditor",
-    description="A simple not-so advanced Playlist Editor",
-    external_url="https://discord.com/channels/1001896771347304639/1483463979450896445",
-    authors=[
-        {"name": "FluffyPal", "email": "", "discord": "fluffypal", "github": "FluffyPal0"}
-    ],
-    version="2.0.0",
-)
-
-
-# ======= PLAYLIST PARENT =======#
-
-# ======= PLAYLIST BORWSER =======#
-# Main Playlist Browser Window For Starting The Playlist
-# Then goes to PlaylistCustomizeBrowserWindow if pressing "customize..."
-# from bauiv1lib.playlist.browser import PlaylistBrowserWindow
-
-# import bauiv1lib.playlist.customizebrowser
-# from bauiv1lib.playlist.customizebrowser import PlaylistCustomizeBrowserWindow
-
-# ======= PLAYLIST ADDING/EDITING =======#
-# Main packages to modify
-# - Game edit window
-
-# from bauiv1lib.playlist.addgame import PlaylistAddGameWindow
-
-# - Playlist games edit window
-
-# Window for adding registered games to the playlist and then goes to PlaylistEditController for editing
-# The UI that shows games GameActivities names on the left and desc on the right
-# And "Get More Games..." on the bottom
-# After selecting the game, we goes to PlaylistEditGameWindow for configuring the game Settings and Map
-
-# - Game map select window
-# import bauiv1lib.playlist.mapselect
-# from bauiv1lib.playlist.mapselect import PlaylistMapSelectWindow
-
-
-# ======= PLAYLIST PLAYING =======#
-# This is used when we wanna "play" the playlist
-# from bauiv1lib.play import PlayWindow, PlaylistSelectContext
-
-# from bauiv1lib.playoptions import PlayOptionsWindow
-
-
-# ======= UI Packages =======#
-
-# ======= Type Hints =======#
-# from enum import Enum
+#======= Type Hints =======#
+#from enum import Enum
+from typing import Callable, Sequence, Literal, TypedDict, Any, cast
 
 
 class UntotalOldTypedPlaylistDict(TypedDict, total=False):
@@ -150,21 +170,97 @@ class UntotalOldTypedPlaylistDict(TypedDict, total=False):
     is_map_invalid: bool
     is_game_invalid: bool
 
-
 class OldTypedPlaylistDict(TypedDict):
     map: str
     level: str
-
 
 class TypedPlaylistDict(UntotalOldTypedPlaylistDict):
     settings: OldTypedPlaylistDict
     type: str
 
-
 TypedPlaylistType = list[TypedPlaylistDict]
 
-# In-memory clipboard for Copy/Paste Game (cleared on app restart).
-_COPIED_GAME: TypedPlaylistDict | None = None
+
+class GameCopyDataHandler:
+    __slots__ = (
+        'game_file',
+        'playlist_file',
+        'dir_path',
+    )
+
+    def __init__(self) -> None:
+        ## Paths
+        pd = app.env.python_directory_user; assert pd
+        self.dir_path = d = path_join(pd, "FluffyPlaylistEditor")
+        makedirs(d, exist_ok=True)
+
+        self.game_file = path_join(d, "game.json")
+        self.playlist_file = path_join(d, "playlist.json")
+
+    @staticmethod
+    def _load_file(path: str):
+        if path_exists(path):
+            with open(path, "r") as f:
+                try:
+                    return json_load(f)
+                except Exception:
+                    logger.error(
+                        'Failed to load %s data', path_basename(path)
+                    )
+        return None
+
+    @staticmethod
+    def _save_file(path: str, data: TypedPlaylistDict | TypedPlaylistType):
+        with open(path, 'w') as f:
+            json_dump(data, f, indent=1, ensure_ascii=False)
+
+    @property
+    def game(self) -> TypedPlaylistDict | None:
+        return self._load_file(self.game_file)
+
+    @game.setter
+    def game(self, data: TypedPlaylistDict):
+        self._save_file(self.game_file, data)
+
+    @property
+    def playlist(self) -> TypedPlaylistType | None:
+        return self._load_file(self.playlist_file)
+
+    @playlist.setter
+    def playlist(self, data: TypedPlaylistType):
+        self._save_file(self.playlist_file, data)
+
+
+def setup_fluffy_logger(dir_path: str) -> logging.Logger:
+    name = 'fluffyplaylisteditor'
+    """Create/configure the mod logger with a WatchedFileHandler."""
+    log = logging.getLogger(name)
+    log.setLevel(logging.DEBUG)
+    log.propagate = False
+    # Avoid duplicate handlers on plugin reload.
+    if not any(
+        isinstance(h, WatchedFileHandler) and h.name == name
+        for h in log.handlers
+    ):
+        handler = WatchedFileHandler(
+            path_join(dir_path, f'{name}.log'),
+            encoding='utf-8',
+        )
+        handler.set_name(name)
+        handler.setLevel(logging.DEBUG)
+        handler.setFormatter(
+            logging.Formatter(
+                '%(asctime)s [%(levelname)s] %(message)s',
+                datefmt='%Y-%m-%d %H:%M:%S',
+            )
+        )
+        log.addHandler(handler)
+    return log
+
+
+gcp_handler: GameCopyDataHandler
+logger: logging.Logger
+
 
 _RUNTIME_ENTRY_KEYS = (
     'resolved_type',
@@ -178,11 +274,11 @@ _RUNTIME_ENTRY_KEYS = (
 def _strip_runtime_entry_flags(entry: TypedPlaylistDict) -> TypedPlaylistDict:
     """Remove transient filter/UI flags from a playlist entry."""
     for key in _RUNTIME_ENTRY_KEYS:
-        entry.pop(key, None)  # pyright: ignore[reportGeneralTypeIssues]
+        if key in entry: del entry[key]
     return entry
 
 
-# -------------------------- UI TOOLS --------------------------#
+#-------------------------- UI TOOLS --------------------------#
 def buttonwidget(
     *,
     edit: Widget | None = None,
@@ -197,7 +293,7 @@ def buttonwidget(
     up_widget: Widget | None = None,
     left_widget: Widget | None = None,
     right_widget: Widget | None = None,
-    # texture: Texture | None = None,
+    #texture: Texture | None = None,
     text_scale: float | None = None,
     textcolor: Sequence[float] | None = None,
     enable_sound: bool | None = None,
@@ -269,14 +365,13 @@ def buttonwidget(
         better_bg_fit=better_bg_fit
     )
 
-
 def create_container(size: tuple[float, float], **kwargs) -> Widget:
     """Create the main window with overlay."""
     # Container
     p = containerwidget(
-        # parent=get_special_widget('overlay_stack'),
+        #parent=get_special_widget('overlay_stack'),
         background=False,
-        # transition='in_scale',
+        #transition='in_scale',
         size=size,
         **kwargs
     )
@@ -301,7 +396,7 @@ def create_container(size: tuple[float, float], **kwargs) -> Widget:
         tilt_scale=6,
         color=tuple(col*1.5 for col in color_theme.get_color('primary'))
     )
-    f = imagewidget(  # Foreground
+    f = imagewidget( # Foreground
         texture=gettexture('white'),
         parent=p,
         size=size,
@@ -316,45 +411,34 @@ def create_container(size: tuple[float, float], **kwargs) -> Widget:
 
     return p
 
-
 def create_confirm(callback: Callable, text: str) -> Callable:
     return lambda: ConfirmWindow(
         text=f"{text}?",
-        color=color_theme.get_color('primary'),  # pyright: ignore[reportArgumentType]
+        color=color_theme.get_color('primary'), # pyright: ignore[reportArgumentType]
         action=callback
     )
 
-
 _SOUND_VOL = 1.2
-
-
 def play_error_sound():
     bui.getsound('error').play(_SOUND_VOL)
-
 
 def play_guncocking_sound():
     bui.getsound('gunCocking').play(_SOUND_VOL)
 
-
 def play_ding_sound():
     bui.getsound('ding').play(_SOUND_VOL)
-
 
 def play_powerdown_sound():
     bui.getsound('powerdown01').play(_SOUND_VOL)
 
-
 def play_shield_down_sound():
     bui.getsound('shieldDown').play(_SOUND_VOL)
-
 
 def play_shield_up_sound():
     bui.getsound('shieldUp').play(_SOUND_VOL)
 
-
 def play_deek_sound():
     bui.getsound(choice(['deek', 'deek2'])).play(_SOUND_VOL)
-
 
 def play_click_sound():
     bui.getsound('click01').play(_SOUND_VOL)
@@ -379,8 +463,6 @@ class Colors:
 _COLOR_TYPE = Literal[
     'bg', 'primary', 'secondary', 'tertiary', 'unknown'
 ]
-
-
 class ColorTheme:
     main_color: Sequence[float] = (0.8, 0.8, 0.8)
     colors: dict[_COLOR_TYPE, Sequence[float]] = {
@@ -398,7 +480,7 @@ class ColorTheme:
 color_theme = ColorTheme()
 
 
-# -------------------------- MAIN --------------------------#
+#-------------------------- MAIN --------------------------#
 class FluffyPlaylistEditController(PlaylistEditController):
     def __init__(
         self,
@@ -444,7 +526,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
                 ],
                 sessiontype=sessiontype,
                 remove_unowned=False,
-                # add_resolved_type=True, # HACK: This would cause json error as we save a Python class which aren't serializable
+                #add_resolved_type=True, # HACK: This would cause json error as we save a Python class which aren't serializable
                 name=existing_playlist_name,
                 print_exc=False
             )
@@ -484,6 +566,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
         # skip back to there once we're fully done.
         self._back_state = editwindow.main_window_back_state
 
+
     def duplicate_game_pressed(self) -> bool:
         """Duplicate the currently selected game in the playlist and insert it just after."""
         if not self._playlist or self._selected_index is None:
@@ -509,9 +592,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
         return True
 
     def copy_game_pressed(self) -> bool:
-        """Copy the selected game entry into the module clipboard."""
-        global _COPIED_GAME
-
+        """Copy the selected game entry into gcp_handler.game (game.json)."""
         if not self._playlist or self._selected_index is None:
             bs.screenmessage(
                 'No game selected to copy', Colors.ORANGE
@@ -522,7 +603,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
         entry = _strip_runtime_entry_flags(
             deepcopy(self._playlist[self._selected_index])
         )
-        _COPIED_GAME = entry
+        gcp_handler.game = entry
 
         try:
             cls = babase.getclass(entry['type'], bs.GameActivity)
@@ -545,70 +626,56 @@ class FluffyPlaylistEditController(PlaylistEditController):
         self._selected_index = ins_index
         self._edit_ui_selection = None
 
-    def _blind_paste_entry(self, *, warning: str) -> bool:
-        """Paste clipboard as-is (no session/settings/map adaptation)."""
-        assert _COPIED_GAME is not None
-        new_entry = _strip_runtime_entry_flags(deepcopy(_COPIED_GAME))
-        self._insert_pasted_entry(new_entry)
-        bs.screenmessage(warning, Colors.YELLOW)
-        return True
+    def _adapt_entry_for_session(
+        self,
+        entry: TypedPlaylistDict,
+        *,
+        blind_on_unsupported_session: bool = False,
+    ) -> tuple[TypedPlaylistDict | None, str | None]:
+        """Adapt a playlist entry for self._sessiontype.
 
-    def paste_game_pressed(self) -> bool:
-        """Paste clipboard game after selection, adapted to this session type."""
-        if _COPIED_GAME is None:
-            bs.screenmessage(
-                'No game copied to paste', Colors.ORANGE
-            )
-            play_error_sound()
-            return False
+        Returns (ready_entry, warning). warning is set for blind-paste paths.
+        Returns (None, error) when the entry must be rejected.
+        """
+        new_entry = _strip_runtime_entry_flags(deepcopy(entry))
+        type_name = new_entry['type']
 
-        type_name = _COPIED_GAME['type']
         try:
             gametype = babase.getclass(
                 type_name, subclassof=bs.GameActivity
             )
-        except ImportError as e:
-            logging.error(e)
-            return self._blind_paste_entry(
-                warning=(
-                    f"Pasted '{type_name}' without validation (import failed: {e})\n"
-                    "Install/enable the game mod, or fix type via Edit Raw."
-                )
+        except ImportError as exc:
+            logger.error(exc)
+            return new_entry, (
+                f"Pasted '{type_name}' without validation "
+                f"(import failed: {exc}). "
+                'Install/enable the game mod, or fix type via Edit Raw.'
             )
-        except AttributeError as e:
-            logging.error(e)
-            return self._blind_paste_entry(
-                warning=(
-                    f"Can't resolve game class: {e}\n"
-                    "Pasted raw; maybe try fix it via Edit Raw?"
-                )
+        except AttributeError as exc:
+            logger.error(exc)
+            return new_entry, (
+                f"Can't resolve game class: {exc}. "
+                'Pasted raw; maybe try fix it via Edit Raw?'
             )
-        except TypeError as e:
-            logging.error(e)
-            return self._blind_paste_entry(
-                warning=(
-                    f"'{type_name}' is not a GameActivity ({e})\n"
-                    "Pasted raw; fix type via Edit Raw."
-                )
+        except TypeError as exc:
+            logger.error(exc)
+            return new_entry, (
+                f"'{type_name}' is not a GameActivity ({exc}). "
+                'Pasted raw; fix type via Edit Raw.'
             )
-        except Exception as e:
-            logging.error(e)
-            bs.screenmessage(
-                f"Unknown error while pasting game: {e}",
-                Colors.ORANGE,
-            )
-            play_error_sound()
-            return False
+        except Exception as exc:
+            logger.error(exc)
+            return None, f'Unknown error while adapting game: {exc}'
 
         if not gametype.supports_session_type(self._sessiontype):
-            bs.screenmessage(
-                f"'{gametype.getname()}' does not support this playlist session type",
-                Colors.ORANGE,
+            msg = (
+                f"'{gametype.getname()}' does not support "
+                'this playlist session type'
             )
-            play_error_sound()
-            return False
+            if blind_on_unsupported_session:
+                return new_entry, msg + ' (blind paste).'
+            return None, msg
 
-        new_entry = _strip_runtime_entry_flags(deepcopy(_COPIED_GAME))
         settings_defs = gametype.get_available_settings(self._sessiontype)
         allowed = {setting.name for setting in settings_defs}
 
@@ -635,25 +702,121 @@ class FluffyPlaylistEditController(PlaylistEditController):
 
         valid_maps = gametype.get_supported_maps(self._sessiontype)
         if not valid_maps:
-            bs.screenmessage(
-                f"'{gametype.getname()}' has no valid maps for this session",
-                Colors.ORANGE,
+            msg = (
+                f"'{gametype.getname()}' has no valid maps for this session"
             )
-            play_error_sound()
-            return False
+            if blind_on_unsupported_session:
+                return new_entry, msg + ' (blind paste).'
+            return None, msg
 
-        current_map = adapted.get('map')
+        current_map = adapted['map']
         if current_map not in valid_maps:
             adapted['map'] = choice(valid_maps)
+            logger.warning(
+                "Map '%s' unsupported for '%s'; replaced with '%s'.",
+                current_map,
+                gametype.getname(),
+                adapted['map'],
+            )
 
         new_entry['settings'] = adapted
         if 'map' in adapted:
             new_entry['map'] = adapted['map']  # pyright: ignore[reportGeneralTypeIssues]
 
-        self._insert_pasted_entry(new_entry)
+        return new_entry, None
 
+    def paste_game_pressed(self) -> bool:
+        """Paste clipboard game after selection, adapted to this session type."""
+        copied = gcp_handler.game
+        if copied is None:
+            bs.screenmessage(
+                'No game copied to paste', Colors.ORANGE
+            )
+            play_error_sound()
+            return False
+
+        adapted, warning = self._adapt_entry_for_session(
+            copied, blind_on_unsupported_session=True
+        )
+        if adapted is None:
+            bs.screenmessage(
+                warning or 'Failed to paste game', Colors.ORANGE
+            )
+            play_error_sound()
+            return False
+
+        self._insert_pasted_entry(adapted)
+        if warning:
+            bs.screenmessage(warning, Colors.YELLOW)
+        else:
+            try:
+                name = babase.getclass(
+                    adapted['type'], subclassof=bs.GameActivity
+                ).getname()
+            except (ImportError, AttributeError, TypeError):
+                name = adapted['type']
+            bs.screenmessage(
+                f"Game '{name}' pasted", Colors.BS_GREEN
+            )
+        return True
+
+    def copy_playlist_pressed(self) -> bool:
+        """Overwrite playlist.json with the full current editor playlist."""
+        if not self._playlist:
+            bs.screenmessage(
+                'No playlist data to copy', Colors.ORANGE
+            )
+            play_error_sound()
+            return False
+
+        entries = [
+            _strip_runtime_entry_flags(deepcopy(entry))
+            for entry in self._playlist
+        ]
+        gcp_handler.playlist = entries
         bs.screenmessage(
-            f"Game '{gametype.getname()}' pasted",
+            f'Playlist copied ({len(entries)} games)',
+            Colors.BS_GREEN,
+        )
+        return True
+
+    def paste_playlist_pressed(self) -> bool:
+        """Extend current playlist with clipboard playlist (per-entry adapt)."""
+        src = gcp_handler.playlist
+        if not src:
+            bs.screenmessage(
+                'No playlist copied to paste', Colors.ORANGE
+            )
+            play_error_sound()
+            return False
+
+        pasted: TypedPlaylistType = []
+        for entry in src:
+            adapted, warning = self._adapt_entry_for_session(
+                entry, blind_on_unsupported_session=False
+            )
+            if adapted is None:
+                logger.warning(
+                    warning or 'Skipped unadaptable playlist entry'
+                )
+                continue
+            if warning:
+                logger.warning(warning)
+            pasted.append(adapted)
+
+        if not pasted:
+            bs.screenmessage(
+                'No games could be pasted from playlist clipboard',
+                Colors.ORANGE,
+            )
+            play_error_sound()
+            return False
+
+        self._playlist.extend(pasted)
+        self._selected_index = len(self._playlist) - 1
+        self._edit_ui_selection = None
+        bs.screenmessage(
+            f'Pasted {len(pasted)} games from playlist clipboard',
             Colors.BS_GREEN,
         )
         return True
@@ -666,8 +829,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
 
         entry = self._playlist[self._selected_index]
         if (epic_setting := 'Epic Mode') in entry['settings'] and isinstance(entry['settings'][epic_setting], bool):
-            # pyright: ignore[reportGeneralTypeIssues]
-            self._playlist[self._selected_index]['settings'][epic_setting] = not entry['settings'][epic_setting]
+            self._playlist[self._selected_index]['settings'][epic_setting] = not entry['settings'][epic_setting] # pyright: ignore[reportGeneralTypeIssues]
         else:
             play_error_sound()
             return False
@@ -681,8 +843,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
 
         entry = self._playlist[self._selected_index]
         if (solo_setting := 'Solo Mode') in entry['settings'] and isinstance(entry['settings'][solo_setting], bool):
-            # pyright: ignore[reportGeneralTypeIssues]
-            self._playlist[self._selected_index]['settings'][solo_setting] = not entry['settings'][solo_setting]
+            self._playlist[self._selected_index]['settings'][solo_setting] = not entry['settings'][solo_setting] # pyright: ignore[reportGeneralTypeIssues]
         else:
             play_error_sound()
             return False
@@ -752,11 +913,11 @@ class FluffyPlaylistEditController(PlaylistEditController):
 
         self._show_edit_ui(
             gametype=cls,
-            settings=playlist['settings'],  # pyright: ignore[reportArgumentType]
+            settings=playlist['settings'], # pyright: ignore[reportArgumentType]
             from_window=from_window,
         )
 
-    def _show_edit_ui(  # pyright: ignore[reportIncompatibleMethodOverride]
+    def _show_edit_ui( # pyright: ignore[reportIncompatibleMethodOverride]
         self,
         gametype: type[bs.GameActivity],
         settings: TypedPlaylistDict | None,
@@ -786,7 +947,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
         assert self._pre_game_edit_state is None
         self._pre_game_edit_state = editwindow.main_window_back_state
 
-    def _edit_game_done(  # pyright: ignore[reportIncompatibleMethodOverride]
+    def _edit_game_done( # pyright: ignore[reportIncompatibleMethodOverride]
         self, config: TypedPlaylistDict | None, from_window: bui.MainWindow
     ) -> None:
         """Called after finished editing/adding a game"""
@@ -825,6 +986,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
                         self._playlist.insert(insert_index, new_config)
                         insert_index += 1
 
+
             play_guncocking_sound()
 
         # If we're adding, jump to before the add started.
@@ -843,6 +1005,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
         self._pre_game_add_state = None
         self._is_batch_add = False
 
+
     def _get_supported_maps_for_game(self, config: TypedPlaylistDict, gametype: type[bs.GameActivity]):
         assert app.classic is not None
         store = app.classic.store
@@ -856,6 +1019,7 @@ class FluffyPlaylistEditController(PlaylistEditController):
         valid_maps -= to_remove
 
         return sorted(valid_maps)
+
 
     def batch_add_game_pressed(self, from_window: MainWindow):
         self._is_batch_add = True
@@ -913,12 +1077,12 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
     ):
         self._list_widgets: list[Widget] = []
         self._editcontroller = editcontroller
-        editcontroller._is_batch_add = False  # HACK: Couldn't think of any clean idea :p
+        editcontroller._is_batch_add = False # HACK: Couldn't think of any clean idea :p
 
         self._r = 'editGameListWindow'
         prev_selection: str | None = self._editcontroller.get_edit_ui_selection()
 
-        # Container Setup
+        ### Container Setup
         uiscale = app.ui_v1.uiscale
         is_small_ui = uiscale is UIScale.SMALL
         # Keep a constant aspect ratio for all UIScale values.
@@ -938,25 +1102,25 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
         self._width = int(self._width)
         self._height = int(self._height)
 
-        MainWindow.__init__(self,  # pyright: ignore[reportArgumentType]
-                            root_widget=create_container(
-                                size=(self._width, self._height),
-                                scale=(
-                                    1.20 if is_small_ui else
-                                    0.80 if uiscale is UIScale.MEDIUM else
-                                    0.60
-                                ),
-                                toolbar_visibility=(
-                                    'menu_minimal_no_back'
-                                    if is_small_ui
-                                    else 'menu_full'
-                                ),
-                            ),
-                            transition=transition,
-                            origin_widget=origin_widget,
-                            )
+        MainWindow.__init__(self, # pyright: ignore[reportArgumentType]
+            root_widget=create_container(
+                size=(self._width, self._height),
+                scale=(
+                    1.20 if is_small_ui else
+                    0.80 if uiscale is UIScale.MEDIUM else
+                    0.60
+                ),
+                toolbar_visibility=(
+                    'menu_minimal_no_back'
+                    if is_small_ui
+                    else 'menu_full'
+                ),
+            ),
+            transition=transition,
+            origin_widget=origin_widget,
+        )
 
-        # Widgets/children
+        ### Widgets/children
         # Buttons
         self.b_color = b_color = color_theme.get_color('primary')
         self.b_textcolor = b_textcolor = color_theme.get_color('secondary')
@@ -1038,7 +1202,7 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
             text_scale=0.8,
             label="Toggle\nSolo Mode",
         )
-        v -= v_gap
+        v -= v_gap + 15
 
         buttonwidget(
             parent=self._root_widget,
@@ -1068,7 +1232,37 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
             text_scale=0.8,
             label="Paste\nGame",
         )
+        v -= v_gap + 15
+
+        buttonwidget(
+            parent=self._root_widget,
+            position=(r_h, v),
+            size=(110, right_button_v_size),
+            on_activate_call=self._copy_playlist,
+            enable_sound=False,
+            autoselect=True,
+            button_type='square',
+            color=b_color,
+            textcolor=b_textcolor,
+            text_scale=0.8,
+            label="Copy\nPlaylist",
+        )
         v -= v_gap
+
+        buttonwidget(
+            parent=self._root_widget,
+            position=(r_h, v),
+            size=(110, right_button_v_size),
+            on_activate_call=self._paste_playlist,
+            enable_sound=False,
+            autoselect=True,
+            button_type='square',
+            color=b_color,
+            textcolor=b_textcolor,
+            text_scale=0.8,
+            label="Paste\nPlaylist",
+        )
+        v -= v_gap + 15
 
         buttonwidget(
             parent=self._root_widget,
@@ -1321,8 +1515,8 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
                 subs=[
                     ('${NAME}', name),
                     ('${MAP}', bs.get_map_display_string(
-                        bs.get_filtered_map_name(pentry['settings']['map'])),
-                     ),
+                               bs.get_filtered_map_name(pentry['settings']['map'])),
+                    ),
                 ],
             )
         elif 'map' in pentry:
@@ -1331,8 +1525,8 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
                 subs=[
                     ('${NAME}', name),
                     ('${MAP}', bs.get_map_display_string(
-                        bs.get_filtered_map_name(pentry['map'])),
-                     ),
+                               bs.get_filtered_map_name(pentry['map'])),
+                    ),
                 ],
             )
         else:
@@ -1341,10 +1535,12 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
 
         return sval
 
+
     def _duplicate_selected_game(self) -> None:
         if self._editcontroller.duplicate_game_pressed():
             play_guncocking_sound()
             self._refresh()
+
 
     def _move_down(self) -> None:
         if len(self._editcontroller.get_playlist()) > 1:
@@ -1354,10 +1550,12 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
         if len(self._editcontroller.get_playlist()) > 1:
             super()._move_up()
 
+
     def _toggle_epic_mode(self):
         if self._editcontroller.toggle_epic_mode():
             play_guncocking_sound()
             self._refresh()
+
 
     def _toggle_solo_mode(self):
         if self._editcontroller.toggle_solo_mode():
@@ -1373,11 +1571,21 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
             play_guncocking_sound()
             self._refresh()
 
+    def _copy_playlist(self) -> None:
+        if self._editcontroller.copy_playlist_pressed():
+            play_guncocking_sound()
+
+    def _paste_playlist(self) -> None:
+        if self._editcontroller.paste_playlist_pressed():
+            play_guncocking_sound()
+            self._refresh()
+
     def _edit_raw_settings(self) -> None:
         self._editcontroller.setname(
             cast(str, bui.textwidget(query=self._text_field))
         )
         self._editcontroller.edit_raw_settings_pressed(from_window=self)
+
 
     def _refresh(self) -> None:
         # Need to grab this here as rebuilding the list will
@@ -1386,17 +1594,15 @@ class FluffyPlaylistEditWindow(PlaylistEditWindow):
 
         while self._list_widgets:
             self._list_widgets.pop().delete()
-        # pyright: ignore[reportAssignmentType]
-        for index, pentry in enumerate(self._editcontroller.get_playlist()):
+        for index, pentry in enumerate(self._editcontroller.get_playlist()): # pyright: ignore[reportAssignmentType]
             pentry: TypedPlaylistDict
             try:
                 cls = babase.getclass(pentry['type'], subclassof=bs.GameActivity)
-                # pyright: ignore[reportArgumentType]
-                desc = cls.get_settings_display_string(pentry)
+                desc = cls.get_settings_display_string(pentry) # pyright: ignore[reportArgumentType]
                 color = (0.8, 0.8, 0.8, 1.0)
             except Exception:
-                # logging.exception('Error in playlist refresh.')
-                # desc = "(invalid: '" + pentry['type'] + "')"
+                #logger.exception('Error in playlist refresh.')
+                #desc = "(invalid: '" + pentry['type'] + "')"
                 desc = self._get_invalid_game_name(pentry)
                 color = color_theme.get_color('unknown')
 
@@ -1711,7 +1917,7 @@ class FluffyPlaylistRawEditWindow(MainWindow):
         self._rebuild_body()
 
     def _entry_json_text(self) -> str:
-        return json.dumps(
+        return json_dumps(
             {'type': self._game_type, 'settings': self._settings},
             indent=2,
             ensure_ascii=False,
@@ -1722,8 +1928,8 @@ class FluffyPlaylistRawEditWindow(MainWindow):
             return True
         raw = cast(str, bui.textwidget(query=self._json_widget))
         try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as exc:
+            data = json_loads(raw)
+        except JSONDecodeError as exc:
             bs.screenmessage(f'Invalid JSON: {exc}', Colors.ORANGE)
             play_error_sound()
             return False
@@ -1838,7 +2044,7 @@ class FluffyPlaylistRawEditWindow(MainWindow):
                 size=(scroll_width - 40, sub_height),
                 text=self._entry_json_text(),
                 maxwidth=scroll_width - 50,
-                # max_chars=20000,
+                #max_chars=20000,
                 editable=True,
                 autoselect=True,
                 allow_clear_button=False,
@@ -2155,7 +2361,7 @@ class FluffyPlaylistRawEditWindow(MainWindow):
                     widget(edit=cwdg[0], up_widget=prev_widgets[0])
                 prev_widgets = cwdg
         except Exception:
-            logging.exception(
+            logger.exception(
                 'Error wiring up raw-settings widget column.'
             )
 
@@ -2220,6 +2426,11 @@ class FluffyPlaylistRawEditWindow(MainWindow):
         self._settings[setting_name] = val
 
 
+from bascenev1 import (
+    get_filtered_map_name,
+    get_map_class,
+    get_map_display_string,
+)
 class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
 
     def __init__(
@@ -2276,16 +2487,18 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
         try:
             if (
                 config is not None
-                and 'map' in config
+                and (raw_map := config.get('map'))
             ):
                 filtered_map_name = get_filtered_map_name(
-                    config['map']
+                    raw_map
                 )
                 if (
                     filtered_map_name in valid_maps
                     and filtered_map_name not in unowned_maps
                 ):
                     self._map = filtered_map_name
+                else:
+                    self._map = raw_map
             elif (
                 config is not None
                 and (settings := config.get('settings'))
@@ -2297,10 +2510,12 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
                     and filtered_map_name not in unowned_maps
                 ):
                     self._map = filtered_map_name
-            # else:
+                else:
+                    self._map = raw_map
+            #else:
             #    raise Exception()
         except Exception:
-            logging.exception('Error getting map for editor.')
+            logger.exception('Error getting map for editor.')
 
         if not self._map:
             if valid_maps_owned := [m for m in valid_maps if m not in unowned_maps]:
@@ -2316,7 +2531,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
             else:
                 self._settings = config
         else:
-            self._settings: OldTypedPlaylistDict = {}  # pyright: ignore[reportAttributeAccessIssue]
+            self._settings: OldTypedPlaylistDict = {} # pyright: ignore[reportAttributeAccessIssue]
         self._settings['map'] = self._map
 
         self._default_settings = deepcopy(self._settings)
@@ -2324,7 +2539,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
         self.map_tex = self._load_map_preview(self._map)
         self._choice_selections: dict[str, int] = {}
 
-        # Container Setup
+        ### Container Setup
         uiscale = app.ui_v1.uiscale
         is_small_ui = uiscale is UIScale.SMALL
         # Keep a constant aspect ratio for all UIScale values.
@@ -2335,32 +2550,32 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
         self._width = width = int(base_width * 1.65)
         self._height = height = int(base_width / aspect_ratio)
 
-        y_extra2 = 50  # For topper widget elements
+        y_extra2 = 50 # For topper widget elements
 
         # Adjust x_inset proportionally to width
         self.x_inset = int(width * (0.09 if is_small_ui else 0.0225))
         self.yoffs = yoffs = -68 if is_small_ui else -30
 
         MainWindow.__init__(self,
-                            root_widget=containerwidget(
-                                size=(width, height),
-                                color=color_theme.get_color('bg'),
-                                scale=(
-                                    1.10 if is_small_ui else
-                                    0.80 if uiscale is UIScale.MEDIUM else
-                                    0.70
-                                ),
-                                toolbar_visibility=(
-                                    'menu_minimal_no_back'
-                                    if uiscale is UIScale.SMALL
-                                    else 'menu_full'
-                                ),
-                            ),
-                            transition=transition,
-                            origin_widget=origin_widget,
-                            )
+            root_widget=containerwidget(
+                size=(width, height),
+                color=color_theme.get_color('bg'),
+                scale=(
+                    1.10 if is_small_ui else
+                    0.80 if uiscale is UIScale.MEDIUM else
+                    0.70
+                ),
+                toolbar_visibility=(
+                    'menu_minimal_no_back'
+                    if uiscale is UIScale.SMALL
+                    else 'menu_full'
+                ),
+            ),
+            transition=transition,
+            origin_widget=origin_widget,
+        )
 
-        # Widgets/children
+        ### Widgets/children
         b_color = color_theme.get_color('primary')
         b_textcolor = color_theme.get_color('secondary')
 
@@ -2398,8 +2613,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
 
         self.add_button = add_button = original_buttonwidget(
             parent=self._root_widget,
-            position=(width - ((255 if is_small_ui else 235) + self.x_inset),
-                      height - 82 + y_extra2 + yoffs),
+            position=(width - ((255 if is_small_ui else 235) + self.x_inset), height - 82 + y_extra2 + yoffs),
             size=(200, 65),
             scale=0.75,
             text_scale=1.3,
@@ -2425,8 +2639,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
             color=b_color,
             textcolor=b_textcolor,
             label=reset_config_text,
-            on_activate_call=create_confirm(
-                self._reset_settings, reset_config_text.replace('\n', ' ')),
+            on_activate_call=create_confirm(self._reset_settings, reset_config_text.replace('\n', ' ')),
             icon=gettexture('replayIcon'),
             iconscale=1.5
         )
@@ -2443,8 +2656,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
             textcolor=b_textcolor,
             label=restore_config_text,
             on_activate_call=(
-                create_confirm(self._restore_settings, restore_config_text.replace(
-                    '\n', ' ')) if not is_add else play_error_sound
+                create_confirm(self._restore_settings, restore_config_text.replace('\n', ' ')) if not is_add else play_error_sound
             ),
             icon=gettexture('leftButton'),
             iconscale=1.5
@@ -2505,14 +2717,14 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
         # Only update keys which are different, and track if anything actually changed
         for key, value in self._default_settings.items():
             if key not in self._settings or self._settings[key] != value:
-                # print(f'key restored: {self._settings[key]} -> {key}')
+                #print(f'key restored: {self._settings[key]} -> {key}')
                 self._settings[key] = value
                 updated = True
 
         # Check if map changed, update relevant attrs
         restored_map = get_filtered_map_name(self._settings['map'])
         if self._map != restored_map:
-            # print(f'map restored: {self._map} -> {restored_map}')
+            #print(f'map restored: {self._map} -> {restored_map}')
             self._map = restored_map
             self.map_tex = self._load_map_preview(self._map)
             updated = True
@@ -2551,8 +2763,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
         """Shift selection in the valid maps list by target (wrap around)"""
         valid_maps = self._valid_maps_owned
 
-        cur_map = self._map
-        assert cur_map
+        cur_map = self._map; assert cur_map
         try:
             cur_map_index = valid_maps.index(cur_map)
         except ValueError:
@@ -2576,11 +2787,11 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
 
         scroll_width = self._width - (86 + (3 if is_small_ui else 5.5) * self.x_inset)
 
-        spacing = 47  # Scroller playlist config items spacing
-        y_extra = 15  # For scroller widget
+        spacing = 47 # Scroller playlist config items spacing
+        y_extra = 15 # For scroller widget
 
         # Calc our total height we'll need
-        scroll_height = map_height + 10  # map select and margin
+        scroll_height = map_height + 10 # map select and margin
         scroll_height += spacing * len(self._settings_defs)
 
         if not self._scrollwidget:
@@ -2653,7 +2864,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
 
         self._map_buttonwidget = None
         if len(self._valid_maps_owned) > 1:
-            original_buttonwidget(  # map_prev
+            original_buttonwidget( # map_prev
                 parent=self._subcontainer,
                 position=(h + scroll_width * 0.46 - 50 - 1, v - 63),
                 size=(35, 35),
@@ -2665,7 +2876,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
                 enable_sound=False,
                 repeat=True,
             )
-            original_buttonwidget(  # map_next
+            original_buttonwidget( # map_next
                 parent=self._subcontainer,
                 position=(h + scroll_width * (0.655 if is_small_ui else 0.6225) + 5, v - 63),
                 size=(35, 35),
@@ -2717,8 +2928,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
         )
         v -= map_height
 
-        config = self._settings
-        assert config
+        config = self._settings; assert config
         for setting in self._settings_defs:
             value = setting.default
             value_type = type(value)
@@ -2735,7 +2945,7 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
                     elif (seeting_name := setting.name) in config:
                         value = value_type(config[seeting_name])
             except Exception:
-                logging.exception('Error getting game setting.')
+                logger.exception('Error getting game setting.')
 
             # Shove the starting value in there to start.
             self._settings[setting.name] = value
@@ -2762,12 +2972,12 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
                         )
                     if not isinstance(choice[1], value_type):
                         invalid = True
-                        # raise TypeError(
+                        #raise TypeError(
                         #    'Choice type does not match default value; choice:'
                         #    + repr(choice)
                         #    + '; setting:'
                         #    + repr(setting)
-                        # )
+                        #)
                 if value_type not in (int, float):
                     raise TypeError(
                         'Choice type setting must have int or float default; '
@@ -2963,14 +3173,12 @@ class FluffyPlaylistEditGameWindow(PlaylistEditGameWindow):
                     widget(edit=cwdg[0], up_widget=prev_widgets[0])
                 prev_widgets = cwdg
         except Exception:
-            logging.exception(
+            logger.exception(
                 'Error wiring up game-settings-select widget column.'
             )
 
 
 original_filter_playlist = filter_playlist
-
-
 def new_filter_playlist(
     playlist: TypedPlaylistDict,
     sessiontype: type[bs.Session],
@@ -3003,7 +3211,7 @@ def new_filter_playlist(
         unowned_maps = []
         unowned_game_types = set()
 
-    for entry in deepcopy(playlist):  # pyright: ignore[reportAssignmentType]
+    for entry in deepcopy(playlist): # pyright: ignore[reportAssignmentType]
         entry: TypedPlaylistDict
         # 'map' used to be called 'level' here.
         if 'level' in entry:
@@ -3138,7 +3346,7 @@ def new_filter_playlist(
                 )
         except Exception:
             if print_exc:
-                logging.exception('Error in new_filter_playlist.')
+                logger.exception('Error in new_filter_playlist.')
 
         neededsettings = list[bs.Setting]()
         gameclass = None
@@ -3155,23 +3363,23 @@ def new_filter_playlist(
 
         except babase.MapNotFoundError:
             if print_exc:
-                logging.warning(
+                logger.warning(
                     'Map \'%s\' not found while scanning playlist \'%s\'.',
                     entry['settings']['map'],
                     name,
                 )
         except ImportError as e:
             if print_exc:
-                logging.warning(
+                logger.warning(
                     'Import failed while scanning playlist \'%s\': %s', name, e
                 )
             entry['is_game_invalid'] = True
         # This exception usually happens when we could get the game 'module'
         # but, we couldn't get game's GameActivity class name from `entry['type']`
         except AttributeError as e:
-            logging.warning(
-                'Get class failed while scanning playlist \'%s\': %s', name, e
-            )
+            logger.warning(
+                    'Get class failed while scanning playlist \'%s\': %s', name, e
+                )
             entry['is_game_invalid'] = True
 
         # We 'manually' add some of basic ba*.setting(s) to the filter
@@ -3193,18 +3401,20 @@ def new_filter_playlist(
 
 
 def apply_packages():
-    # Playlist editor controller for PlaylistEditWindow
-    bauiv1lib.playlist.editcontroller.PlaylistEditController = FluffyPlaylistEditController
+    bauiv1lib.playlist.editcontroller.PlaylistEditController = FluffyPlaylistEditController # Playlist editor controller for PlaylistEditWindow
 
-    bauiv1lib.playlist.editgame.PlaylistEditGameWindow = FluffyPlaylistEditGameWindow  # Playlist Game Editer Window
-    bauiv1lib.playlist.edit.PlaylistEditWindow = FluffyPlaylistEditWindow  # Playlist Editor Window
+    bauiv1lib.playlist.editgame.PlaylistEditGameWindow = FluffyPlaylistEditGameWindow # Playlist Game Editer Window
+    bauiv1lib.playlist.edit.PlaylistEditWindow = FluffyPlaylistEditWindow # Playlist Editor Window
 
     bs.filter_playlist = new_filter_playlist
-    # pyright: ignore[reportAttributeAccessIssue]
-    bs._playlist.filter_playlist = new_filter_playlist
+    bs._playlist.filter_playlist = new_filter_playlist # pyright: ignore[reportAttributeAccessIssue]
 
 
 # ba_meta export babase.Plugin
 class by_FluffyPal(Plugin):
     def on_app_running(self) -> None:
         apply_packages()
+
+        global gcp_handler, logger
+        gcp_handler = GameCopyDataHandler()
+        logger = setup_fluffy_logger(gcp_handler.dir_path)
