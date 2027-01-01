@@ -59,7 +59,7 @@
 # - Added default module level resolver of _DEFAULT_TIME_LIMITS and _DEFAULT_RESPAWN_TIMES
 # - Myself + version :)
 # v2.2.0, Cursor Agent AI Assisted and Manual Tweaking
-# - settings.json main_color + ColorPicker plugin settings UI
+# - main_color.json for theme color with ColorPicker plugin settings UI
 # - ColorTheme cached @property colors (rebuild on load/modify)
 
 
